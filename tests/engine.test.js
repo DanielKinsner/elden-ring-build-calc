@@ -98,6 +98,15 @@ check('one-handed allocated stats cap at 99', [oneHand.effectiveStats.STR, oneHa
 check('allocated STR caps before two-handing', ERCalc.computeAR(overCap, crusher, heavy2H).effectiveStats.STR, 148);
 check('elemental saturation stays at its 99 endpoint', ERCalc.saturation('elemental', 148), 1);
 
+// Compare the panel's next-point advice with the exact AR change from allocating that point.
+// 39 -> 40 meets the requirement, 80/81 exercise both multiplier steps, and 99 is capped.
+[39, 66, 80, 81, 99].forEach(function (str) {
+  var current = ERCalc.computeAR({ STR: str }, crusher, heavy2H);
+  var next = ERCalc.computeAR({ STR: Math.min(str + 1, 99) }, crusher, heavy2H);
+  var gain = Math.round((next.totalARExact - current.totalARExact) * 100) / 100;
+  check('two-handed next-point advice at ' + str + ' allocated STR', current.softCaps.STR.perPoint, gain);
+});
+
 /* ---- flooring invariant: totalAR = sum of per-type floors, <= exact total ---- */
 console.log('flooring:');
 var rob = byId('rivers-of-blood');

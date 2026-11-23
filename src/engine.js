@@ -93,9 +93,10 @@
     };
   }
 
-  function effectiveStats(build, twoHanded) {
+  function effectiveStats(build, twoHanded, incrementStat) {
     var e = {};
     for (var i = 0; i < STATS.length; i++) { var k = STATS[i]; e[k] = clampStat(build[k] || 1); }
+    if (incrementStat) e[incrementStat] = clampStat(e[incrementStat] + 1);
     if (twoHanded) e.STR = Math.floor(e.STR * TWO_HAND_STR_MULT);
     return e;
   }
@@ -132,7 +133,7 @@
   }
 
   // Core: total AR + per-type + per-stat for a resolved variant at given effective stats.
-  function rawAR(variant, effStats, rein, deficientStats) {
+  function rawAR(variant, effStats, rein, requirements) {
     var byType = {}, byStat = { STR: 0, DEX: 0, INT: 0, FAI: 0, ARC: 0 }, total = 0;
     for (var t = 0; t < DAMAGE_TYPES.length; t++) {
       var type = DAMAGE_TYPES[t];
@@ -147,7 +148,7 @@
         // If elementScaling is present, a stat only scales the damage types it's mapped to.
         if (variant.elementScaling && variant.elementScaling[stat] && variant.elementScaling[stat].indexOf(type) < 0) continue;
         var sat = saturation(TYPE_CURVE[type], effStats[stat]);
-        var penalty = (deficientStats && deficientStats[stat]) ? (1 - UNMET_REQ_PENALTY) : 1;
+        var penalty = effStats[stat] < (requirements[stat] || 0) ? (1 - UNMET_REQ_PENALTY) : 1;
         var bonus = b * (sv / 100) * sat * penalty;
         typeTotal += bonus;
         byStat[stat] += bonus;
@@ -197,19 +198,16 @@
     var eff = effectiveStats(build, opts.twoHanded);
 
     var unmet = checkRequirements(weapon, eff);
-    var deficient = {};
-    for (var i = 0; i < unmet.length; i++) deficient[unmet[i].stat] = true;
-
-    var main = rawAR(variant, eff, rein, deficient);
+    var requirements = weapon.requirements || {};
+    var main = rawAR(variant, eff, rein, requirements);
 
     // Soft-cap analysis: finite difference per scaling stat (+1 point).
     var softCaps = {};
     for (var s = 0; s < STATS.length; s++) {
       var stat = STATS[s];
       if (((variant.scaling && variant.scaling[stat]) || 0) <= 0) continue;
-      var bumped = {}; for (var k in eff) bumped[k] = eff[k];
-      bumped[stat] = clampStat(eff[stat] + 1);
-      var after = rawAR(variant, bumped, rein, deficient);
+      var bumped = effectiveStats(build, opts.twoHanded, stat);
+      var after = rawAR(variant, bumped, rein, requirements);
       var caps = SOFT_CAPS[STAT_CURVE[stat]];
       var majorSoftCap = caps[caps.length - 2]; // e.g. 60 for physical, 50 for elemental
       softCaps[stat] = {
