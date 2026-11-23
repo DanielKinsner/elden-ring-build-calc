@@ -1634,7 +1634,7 @@
     // requirements — mirror the engine: 2H counts 1.5x STR; talisman stat bonuses count too
     var reqs = current.requirements || {};
     $('reqs').innerHTML = Object.keys(reqs).map(function (k) {
-      var have = (k === 'STR' && twoHanded) ? Math.min(99, Math.floor((boosted.STR || 1) * 1.5)) : (boosted[k] || 1);
+      var have = r.effectiveStats[k];
       var ok = have >= reqs[k];
       var note = (k === 'STR' && twoHanded && ok && (boosted[k] || 1) < reqs[k]) ? ' 2H' : '';
       return '<span class="'+(ok?'met':'unmet')+'">'+k+' '+reqs[k]+' ('+have+note+')</span>';
