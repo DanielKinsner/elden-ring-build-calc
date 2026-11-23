@@ -127,8 +127,8 @@ damage type(s) it happens to scale on a given weapon:
 | ARC — scaling **magic/fire/lightning/holy** damage (e.g. Rivers of Blood's fire) | 20, 50, 80 (same elemental curve) |
 | ARC — status buildup (bleed / poison)           | 25, 45, 60 |
 
-Two-handing multiplies effective STR by **1.5×** (35 STR → 52.5 effective). **[CONFIRMED]**
-Hard cap for all stats is 99.
+Allocated attributes cap at 99. Two-handing uses **floor(1.5 × allocated STR)**, so 35 STR
+counts as 52 and 99 STR counts as 148 on the physical scaling curve. **[CONFIRMED]**
 
 **Known residual approximation [MODELED]:** a handful of unique/somber weapons and the Quality
 affinity use slightly different physical-curve *variants* (first breakpoint 16–20 instead of the
