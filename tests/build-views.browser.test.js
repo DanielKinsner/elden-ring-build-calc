@@ -137,6 +137,9 @@ async function main() {
     assert.strictEqual(await restored.locator('#stats [data-box="DEX"]').inputValue(), '71', 'clean share reload restores canonical stat state');
     assert.strictEqual(await restored.locator('#skillSelect').isDisabled(), false, 'restored Advanced view hydrates its secondary skill domain');
     await restoredContext.close();
+    await openView(page, 'Character');
+    await page.getByRole('button', { name:'Colossal Crusher', exact:true }).click();
+    assert.strictEqual(await page.locator('#reqs').textContent(), 'STR 60 (120)', 'requirements display two-handed STR above 99');
     await context.close();
 
     const mobileContext = await browser.newContext({ viewport:{ width:390, height:844 } });

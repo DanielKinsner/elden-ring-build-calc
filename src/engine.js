@@ -61,12 +61,11 @@
   // If adj < 0, the curve is mirrored: 1 - (1-ratio)^(-adj).
   function saturation(curveName, statLevel) {
     var pts = CURVES[curveName];
-    var x = clampStat(statLevel);
-    if (x <= pts[0].s) return pts[0].g;
+    if (statLevel <= pts[0].s) return pts[0].g;
     for (var i = 1; i < pts.length; i++) {
-      if (x <= pts[i].s) {
+      if (statLevel <= pts[i].s) {
         var a = pts[i - 1], b = pts[i];
-        var ratio = (x - a.s) / (b.s - a.s);
+        var ratio = (statLevel - a.s) / (b.s - a.s);
         var exp = a.adj == null ? 1 : a.adj;
         var r2 = exp >= 0 ? Math.pow(ratio, exp) : 1 - Math.pow(1 - ratio, -exp);
         return a.g + (b.g - a.g) * r2;
@@ -94,10 +93,11 @@
     };
   }
 
-  function effectiveStats(build, twoHanded) {
+  function effectiveStats(build, twoHanded, incrementStat) {
     var e = {};
     for (var i = 0; i < STATS.length; i++) { var k = STATS[i]; e[k] = clampStat(build[k] || 1); }
-    if (twoHanded) e.STR = clampStat(Math.floor(e.STR * TWO_HAND_STR_MULT));
+    if (incrementStat) e[incrementStat] = clampStat(e[incrementStat] + 1);
+    if (twoHanded) e.STR = Math.floor(e.STR * TWO_HAND_STR_MULT);
     return e;
   }
 
@@ -121,20 +121,19 @@
 
   // Two-handing counts toward the STR requirement (floor 1.5x) — 14 STR wields a 20-STR
   // weapon two-handed in-game [CONFIRMED]. Other stats always use their raw value.
-  function checkRequirements(weapon, build, twoHanded) {
+  function checkRequirements(weapon, effStats) {
     var unmet = [];
     var reqs = weapon.requirements || {};
     for (var i = 0; i < STATS.length; i++) {
       var k = STATS[i];
-      var have = build[k] || 1;
-      if (k === 'STR' && twoHanded) have = clampStat(Math.floor(have * TWO_HAND_STR_MULT));
+      var have = effStats[k];
       if ((reqs[k] || 0) > have) unmet.push({ stat: k, need: reqs[k], have: have });
     }
     return unmet;
   }
 
   // Core: total AR + per-type + per-stat for a resolved variant at given effective stats.
-  function rawAR(variant, effStats, rein, deficientStats) {
+  function rawAR(variant, effStats, rein, requirements) {
     var byType = {}, byStat = { STR: 0, DEX: 0, INT: 0, FAI: 0, ARC: 0 }, total = 0;
     for (var t = 0; t < DAMAGE_TYPES.length; t++) {
       var type = DAMAGE_TYPES[t];
@@ -149,7 +148,7 @@
         // If elementScaling is present, a stat only scales the damage types it's mapped to.
         if (variant.elementScaling && variant.elementScaling[stat] && variant.elementScaling[stat].indexOf(type) < 0) continue;
         var sat = saturation(TYPE_CURVE[type], effStats[stat]);
-        var penalty = (deficientStats && deficientStats[stat]) ? (1 - UNMET_REQ_PENALTY) : 1;
+        var penalty = effStats[stat] < (requirements[stat] || 0) ? (1 - UNMET_REQ_PENALTY) : 1;
         var bonus = b * (sv / 100) * sat * penalty;
         typeTotal += bonus;
         byStat[stat] += bonus;
@@ -198,20 +197,17 @@
     var variant = resolveVariant(weapon, opts.affinity);
     var eff = effectiveStats(build, opts.twoHanded);
 
-    var unmet = checkRequirements(weapon, build, opts.twoHanded);
-    var deficient = {};
-    for (var i = 0; i < unmet.length; i++) deficient[unmet[i].stat] = true;
-
-    var main = rawAR(variant, eff, rein, deficient);
+    var unmet = checkRequirements(weapon, eff);
+    var requirements = weapon.requirements || {};
+    var main = rawAR(variant, eff, rein, requirements);
 
     // Soft-cap analysis: finite difference per scaling stat (+1 point).
     var softCaps = {};
     for (var s = 0; s < STATS.length; s++) {
       var stat = STATS[s];
       if (((variant.scaling && variant.scaling[stat]) || 0) <= 0) continue;
-      var bumped = {}; for (var k in eff) bumped[k] = eff[k];
-      bumped[stat] = clampStat(eff[stat] + 1);
-      var after = rawAR(variant, bumped, rein, deficient);
+      var bumped = effectiveStats(build, opts.twoHanded, stat);
+      var after = rawAR(variant, bumped, rein, requirements);
       var caps = SOFT_CAPS[STAT_CURVE[stat]];
       var majorSoftCap = caps[caps.length - 2]; // e.g. 60 for physical, 50 for elemental
       softCaps[stat] = {

@@ -54,7 +54,7 @@ var FROZEN_AR = {
   'Arcane Bleed': 649,
   'Moonveil Assassin': 659,
   'Blasphemous Faith': 735,
-  'Colossal Crusher': 928,
+  'Colossal Crusher': 965, // Heavy Giant-Crusher +25 at 120 effective STR (derivation below)
   'Scarlet Bloom': 624,
   'Blood Lord': 679,
   'Dark Moon Mage': 750
@@ -82,6 +82,30 @@ if (str20) {
   check('14 STR + 2H meets STR 20', ERCalc.computeAR(b14, str20, { twoHanded: true }).unmetReqs.some(function (u) { return u.stat === 'STR'; }), false);
   check('14 STR + 1H fails STR 20', ERCalc.computeAR(b14, str20, { twoHanded: false }).unmetReqs.some(function (u) { return u.stat === 'STR'; }), true);
 }
+
+var crusher = byId('giant-crusher');
+var heavy2H = { affinity: 'Heavy', upgradeLevel: 25, twoHanded: true };
+// Heavy +25 has 330 base physical and 190 STR scaling. Between 80 and 150 effective STR,
+// AR = floor(330 * (1 + 1.9 * (0.9 + 0.2 * (effectiveSTR - 80) / 70))).
+[[66, 99, 928], [80, 120, 965], [99, 148, 1016]].forEach(function (row) {
+  var result = ERCalc.computeAR({ STR: row[0] }, crusher, heavy2H);
+  check('Heavy Giant-Crusher +25 two-handed at ' + row[0] + ' STR',
+    [result.effectiveStats.STR, result.totalAR], [row[1], row[2]]);
+});
+var overCap = { STR: 100, DEX: 100 };
+var oneHand = ERCalc.computeAR(overCap, crusher, { affinity: 'Heavy', upgradeLevel: 25 });
+check('one-handed allocated stats cap at 99', [oneHand.effectiveStats.STR, oneHand.effectiveStats.DEX, oneHand.totalAR], [99, 99, 928]);
+check('allocated STR caps before two-handing', ERCalc.computeAR(overCap, crusher, heavy2H).effectiveStats.STR, 148);
+check('elemental saturation stays at its 99 endpoint', ERCalc.saturation('elemental', 148), 1);
+
+// Compare the panel's next-point advice with the exact AR change from allocating that point.
+// 39 -> 40 meets the requirement, 80/81 exercise both multiplier steps, and 99 is capped.
+[39, 66, 80, 81, 99].forEach(function (str) {
+  var current = ERCalc.computeAR({ STR: str }, crusher, heavy2H);
+  var next = ERCalc.computeAR({ STR: Math.min(str + 1, 99) }, crusher, heavy2H);
+  var gain = Math.round((next.totalARExact - current.totalARExact) * 100) / 100;
+  check('two-handed next-point advice at ' + str + ' allocated STR', current.softCaps.STR.perPoint, gain);
+});
 
 /* ---- flooring invariant: totalAR = sum of per-type floors, <= exact total ---- */
 console.log('flooring:');
